@@ -38,6 +38,22 @@ def png_size(path):
     return width, height
 
 
+def png_complete(path):
+    """True if the file ends with a well-formed PNG IEND chunk.
+
+    The header check in png_size() only proves the first 33 bytes are a
+    PNG. A poster truncated mid-write would still pass it and then fail
+    when the judge reads the copy, so verify the trailer too.
+    """
+    with open(path, "rb") as handle:
+        handle.seek(0, os.SEEK_END)
+        if handle.tell() < 12:
+            return False
+        handle.seek(-12, os.SEEK_END)
+        tail = handle.read(12)
+    return tail == b"\x00\x00\x00\x00IEND\xaeB`\x82"
+
+
 def sha256_of(path):
     digest = hashlib.sha256()
     with open(path, "rb") as handle:
@@ -65,6 +81,8 @@ def main():
         return fail("entry.png is not a readable PNG")
     if dims[0] > MAX_SIDE or dims[1] > MAX_SIDE:
         return fail(f"entry.png is {dims[0]}x{dims[1]}, over {MAX_SIDE}x{MAX_SIDE}")
+    if not png_complete(source):
+        return fail("entry.png is truncated (missing IEND trailer)")
 
     os.makedirs(out_dir, exist_ok=True)
     shutil.copyfile(source, target)
